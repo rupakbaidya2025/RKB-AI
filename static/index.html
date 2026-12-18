@@ -10,15 +10,14 @@ small{color:#aeb8ca}.clip h3{margin:4px 0}.meta{color:#b9c1d2;font-size:14px}.er
 </style></head><body><main>
 <header><h1>✂️ ClipGenius AI</h1><p>Upload a video and let AI find promising short-form moments.</p></header>
 <section class="panel">
-<label>App password</label><input id="password" type="password" placeholder="Enter your private app password">
 <label>Choose video</label><input id="video" type="file" accept="video/*">
-<button id="go">Analyze video</button><p id="status" class="meta">Your video is sent to your hosted server for audio transcription and AI analysis.</p><div id="error" class="error"></div>
+<button id="go">Analyze video</button><p id="status" class="meta">Your private workspace is password-protected. Video audio is sent to your hosted server for transcription and AI analysis.</p><div id="error" class="error"></div>
 </section><section id="results"></section></main>
 <script>
 const go=document.getElementById('go'), status=document.getElementById('status'), err=document.getElementById('error'), results=document.getElementById('results');
 go.onclick=async()=>{err.textContent='';results.innerHTML='';const file=document.getElementById('video').files[0];if(!file){err.textContent='Choose a video first.';return}
 const fd=new FormData();fd.append('video',file);go.disabled=true;status.textContent='Uploading and analyzing. This may take several minutes...';
-try{const res=await fetch('/api/analyze',{method:'POST',headers:{'X-Clipgenius-Password':document.getElementById('password').value},body:fd});const data=await res.json();if(!res.ok)throw new Error(data.detail||'Analysis failed');
+try{const res=await fetch('/api/analyze',{method:'POST',body:fd});const data=await res.json();if(!res.ok)throw new Error(data.detail||'Analysis failed');
 status.textContent=`Analysis complete. Video length: ${Math.round(data.duration)} seconds.`;
 (data.clips||[]).forEach((c,i)=>{const el=document.createElement('article');el.className='clip';el.innerHTML=`<h3>${i+1}. ${escapeHtml(c.title||'Suggested clip')}</h3><div class="meta">${Number(c.start).toFixed(1)}s – ${Number(c.end).toFixed(1)}s · Score: ${c.score??'—'}</div><p>${escapeHtml(c.reason||'')}</p><p><b>Hook:</b> ${escapeHtml(c.hook||'')}</p>`;results.appendChild(el)});
 const t=document.createElement('details');t.className='panel';t.innerHTML='<summary>View transcript</summary>';const pre=document.createElement('pre');pre.textContent=data.transcript||'';t.appendChild(pre);results.appendChild(t);
