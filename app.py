@@ -1,7 +1,7 @@
-import os, json, tempfile, subprocess
+import os, json, tempfile, subprocess, base64, secrets
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 
@@ -11,6 +11,30 @@ TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 app = FastAPI(title="ClipGenius AI")
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@app.middleware("http")
+async def require_site_password(request, call_next):
+    """Protect every route (homepage, static files, and API) with HTTP Basic Auth."""
+    if not APP_PASSWORD:
+        return PlainTextResponse("Server is not configured: APP_PASSWORD is missing.", status_code=503)
+    auth = request.headers.get("authorization", "")
+    if not auth.startswith("Basic "):
+        return PlainTextResponse(
+            "Sign in to ClipGenius AI.", status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="ClipGenius AI", charset="UTF-8"'}
+        )
+    try:
+        decoded = base64.b64decode(auth[6:], validate=True).decode("utf-8")
+        username, password = decoded.split(":", 1)
+    except Exception:
+        username, password = "", ""
+    valid = secrets.compare_digest(username, "clipgenius") and secrets.compare_digest(password, APP_PASSWORD)
+    if not valid:
+        return PlainTextResponse(
+            "Incorrect username or password.", status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="ClipGenius AI", charset="UTF-8"'}
+        )
+    return await call_next(request)
 
 @app.get("/", response_class=HTMLResponse)
 async def home():
@@ -55,9 +79,7 @@ Use timestamps in seconds. Prefer self-contained moments with a strong hook, use
     return json.loads(content)
 
 @app.post("/api/analyze")
-async def analyze(video: UploadFile = File(...), x_clipgenius_password: str = Header(default="")):
-    if not APP_PASSWORD or x_clipgenius_password != APP_PASSWORD:
-        raise HTTPException(401, "Incorrect app password.")
+async def analyze(video: UploadFile = File(...)):
     if not GROQ_API_KEY:
         raise HTTPException(500, "GROQ_API_KEY is missing from server Secrets.")
     check_tools()
